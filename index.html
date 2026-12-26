@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>いぐのば神社おみくじ</title>
+<meta name="claude:search" content="スマホを振って引くおみくじゲーム。朱色の境内に置かれた木の六角箱を振り、逆さにしてさらに振ると番号のついた棒が出て、縦書きのおみくじが読める。大吉から大凶まで7種類、どれを引いても課金をすすめられるネタおみくじ。An omikuji (Japanese fortune slip) shaking game for phones.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Old+Mincho:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--red:#c4261d;--deep:#9c1812;--paper:#fffaf0;--ink:#231815;--gold:#f3c64e;
+--brush:"Yuji Syuku","Hiragino Mincho ProN","Yu Mincho",serif;--text:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--red)}
+body{color:var(--paper);font:500 16px/1.6 var(--text);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:700 17px/1.2 var(--text);min-height:48px;padding:10px 26px;border:0;border-radius:6px;cursor:pointer;color:var(--ink);background:var(--gold);touch-action:manipulation}
+button.quiet{background:transparent;color:inherit;font-size:15px;padding:10px 12px;text-decoration:underline;text-underline-offset:4px}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#slip button:focus-visible,#odds button:focus-visible{outline-color:var(--ink)}
+[hidden]{display:none!important}
+
+/* #app は端末に固定される層。画面が自動回転しても箱の向きは変わらない */
+#app{position:fixed;left:50%;top:50%;overflow:hidden}
+#scene,#hud{position:absolute;inset:0}
+#scene{width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+#hud{pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;
+padding:max(16px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom))}
+#hud.flip{transform:rotate(180deg)}
+#hud button{pointer-events:auto}
+h1{margin:0;font:400 clamp(28px,9vw,40px)/1.1 var(--brush)}
+#hint{margin:8px 0 0;font-size:17px;font-weight:700;min-height:3.2em;white-space:pre-line}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;align-items:center}
+.foot{display:grid;gap:4px;justify-items:center}
+
+.veil{position:fixed;inset:0;overflow-y:auto;background:var(--deep);padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));display:grid;place-items:center;align-content:safe center;gap:14px}
+.sheet{width:min(100%,372px);background:var(--paper);color:var(--ink);padding:10px;box-shadow:8px 8px 0 #6f0e0a}
+.frame{border:2px solid var(--c,var(--red));padding:14px 12px}
+#slip.open .sheet{animation:unroll .55s cubic-bezier(.2,.8,.2,1);transform-origin:top}
+@keyframes unroll{from{transform:scaleY(.04)}}
+.top{text-align:center;border-bottom:2px solid var(--c);padding-bottom:10px}
+.top p{margin:0;font-weight:700}
+.top h2{margin:2px 0 0;font:400 68px/1.1 var(--brush);color:var(--c)}
+.tate{writing-mode:vertical-rl;margin:12px auto 0;max-width:100%}
+#body{height:252px;font-size:17px;line-height:1.75}
+#body p{margin:0}
+#body .verse{font:400 20px/1.6 var(--brush);color:var(--c);margin-left:12px}
+#body .verse span{display:block;white-space:nowrap}#body .verse span:nth-child(2){padding-top:1.5em}#body .verse span:nth-child(3){padding-top:3em}
+#items{height:196px;border-top:0;font-size:15px;line-height:1.35;display:flex;flex-direction:column;justify-content:center}
+#items div{padding:0 6px;border-left:1px solid #d9c9ae}
+#items div:last-child{border-left:0}
+#items b{display:inline-block;height:4.2em;color:var(--c)}
+#items .pay{background:var(--c);color:var(--paper);padding:0 8px;font-weight:700}
+#items .pay b{color:inherit}
+.rule{border-top:2px solid var(--c);margin-top:12px}
+#odds h2{margin:0 0 6px;font:400 30px/1.2 var(--brush)}
+#odds p{margin:10px 0 0;font-size:15px}
+.odd{display:grid;grid-template-columns:3em minmax(0,1fr) 3em;gap:10px;align-items:center;margin-top:6px;font-weight:700}
+.odd i{display:block;height:16px;background:var(--red)}
+.odd span:last-child{text-align:right}
+@media(prefers-reduced-motion:reduce){#slip.open .sheet{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <svg id="scene" viewBox="0 0 390 800" preserveAspectRatio="xMidYMid slice" role="img" aria-label="「いぐのば」と書かれた六角形のおみくじ箱">
+    <defs>
+      <clipPath id="hole"><path d="M-80-500H80V-138H20A20 6.5 0 0 1-20-138H-80Z"/></clipPath>
+      <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#e9b873"/><stop offset="1" stop-color="#d99a50"/></linearGradient>
+    </defs>
+    <rect x="-1000" y="-1000" width="2400" height="2800" fill="#c4261d"/>
+    <circle cx="195" cy="385" r="186" fill="#f7e6c8"/>
+    <g fill="#a81c15">
+      <path d="M-1000 690Q-300 640 60 672T500 650T1400 680V1800H-1000Z"/>
+    </g>
+    <g fill="#8c130e"><path d="M-1000 735Q-200 700 120 722T560 706T1400 730V1800H-1000Z"/></g>
+    <ellipse id="shadow" cx="195" cy="0" rx="92" ry="13" fill="#6f0e0a"/>
+    <g id="box">
+      <!-- 六角箱:中心が原点。光は左から -->
+      <path d="M-80-132L-42-114V150L-80 132Z" fill="#f3cb8c"/>
+      <path d="M-42-114H42V150H-42Z" fill="url(#wood)"/>
+      <path d="M42-114L80-132V132L42 150Z" fill="#b06f30"/>
+      <path d="M-80-132L-42-114H42L80-132V-116L42-98H-42L-80-116ZM-80 116L-42 134H42L80 116V132L42 150H-42L-80 132Z" fill="#7a2016"/>
+      <path d="M42-114L80-132V-116L42-98ZM42 134L80 116V132L42 150Z" fill="#551009"/>
+      <path d="M-80-132L-42-150H42L80-132L42-114H-42Z" fill="#fbdda9"/>
+      <ellipse cy="-133" rx="21" ry="7.5" fill="#d99a50"/>
+      <ellipse cy="-132" rx="19" ry="6" fill="#3a1a0c"/>
+      <path d="M-31-84H31V120H-31Z" fill="#fffaf0"/>
+      <path d="M-27-80H27V116H-27Z" fill="none" stroke="#c4261d" stroke-width="1.5"/>
+      <g id="kanji" fill="#231815" font-family="Yuji Syuku,Hiragino Mincho ProN,Yu Mincho,serif" font-size="42" text-anchor="middle"></g>
+      <g clip-path="url(#hole)"><g id="stick">
+        <path d="M-8 0H8V190H-8Z" fill="#f0cf96"/><path d="M4 0H8V190H4Z" fill="#c99552"/>
+        <path d="M-8 0H8V22H-8Z" fill="#3a1a0c"/>
+        <g id="num" fill="#231815" font-family="Yuji Syuku,Yu Mincho,serif" font-size="15" text-anchor="middle"></g>
+      </g></g>
+    </g>
+  </svg>
+  <div id="hud">
+    <div><h1>いぐのば神社おみくじ</h1><p id="hint" aria-live="polite">心を静めて、願いごとを
+ひとつ思い浮かべてください</p></div>
+    <div class="foot">
+      <button id="main">おみくじを引く</button>
+      <div class="row"><button class="quiet" id="oddsBtn">確率を見る</button><button class="quiet" id="snd" aria-pressed="true">音 オン</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="slip" class="veil" role="dialog" aria-modal="true" aria-label="おみくじの結果" hidden>
+  <div class="sheet"><div class="frame">
+    <div class="top"><p id="no"></p><h2 id="rank"></h2></div>
+    <div class="tate" id="body"><p class="verse" id="verse"></p><p id="msg"></p></div>
+    <div class="rule"></div>
+    <div class="tate" id="items"></div>
+  </div></div>
+  <button id="again">もう一度引く</button>
+</div>
+
+<div id="odds" class="veil" role="dialog" aria-modal="true" aria-label="おみくじの確率" hidden>
+  <div class="sheet"><div class="frame">
+    <h2>箱の中の百本</h2>
+    <div id="bars"></div>
+    <p>浅草寺などに伝わる「観音百籤」の内訳として紹介されている割合が下敷きです。中吉には半吉の5本、小吉には小吉と末小吉の計7本をあて、凶30本のうち3本を大凶としました。</p>
+    <p>これはネタおみくじです。課金は無理のない範囲でお楽しみください。</p>
+  </div></div>
+  <button id="oddsClose">閉じる</button>
+</div>
+
+<script src="fortunes.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
